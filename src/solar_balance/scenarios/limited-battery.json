@@ -1,0 +1,137 @@
+{
+  "name": "limited-battery",
+  "title": "Limited battery capacity",
+  "labelled": "simulated",
+  "panel_power_kw": 140,
+  "limits": {
+    "power_kw": 10.0,
+    "capacity_kwh": 20.0,
+    "soc_min": 0.2,
+    "soc_max": 0.9,
+    "soc_start": 0.5,
+    "daily_cycle_limit": 0.4
+  },
+  "hours": [
+    {
+      "hour": 0,
+      "solar_kw": 0.0,
+      "load_kw": 46.005
+    },
+    {
+      "hour": 1,
+      "solar_kw": 0.0,
+      "load_kw": 45.256
+    },
+    {
+      "hour": 2,
+      "solar_kw": 0.0,
+      "load_kw": 45.0
+    },
+    {
+      "hour": 3,
+      "solar_kw": 0.0,
+      "load_kw": 45.256
+    },
+    {
+      "hour": 4,
+      "solar_kw": 0.0,
+      "load_kw": 46.005
+    },
+    {
+      "hour": 5,
+      "solar_kw": 0.0,
+      "load_kw": 47.197
+    },
+    {
+      "hour": 6,
+      "solar_kw": 0.0,
+      "load_kw": 48.75
+    },
+    {
+      "hour": 7,
+      "solar_kw": 20.706,
+      "load_kw": 50.559
+    },
+    {
+      "hour": 8,
+      "solar_kw": 40.0,
+      "load_kw": 52.5
+    },
+    {
+      "hour": 9,
+      "solar_kw": 56.569,
+      "load_kw": 54.441
+    },
+    {
+      "hour": 10,
+      "solar_kw": 69.282,
+      "load_kw": 56.25
+    },
+    {
+      "hour": 11,
+      "solar_kw": 77.274,
+      "load_kw": 57.803
+    },
+    {
+      "hour": 12,
+      "solar_kw": 80.0,
+      "load_kw": 58.995
+    },
+    {
+      "hour": 13,
+      "solar_kw": 77.274,
+      "load_kw": 59.744
+    },
+    {
+      "hour": 14,
+      "solar_kw": 69.282,
+      "load_kw": 60.0
+    },
+    {
+      "hour": 15,
+      "solar_kw": 56.569,
+      "load_kw": 59.744
+    },
+    {
+      "hour": 16,
+      "solar_kw": 40.0,
+      "load_kw": 58.995
+    },
+    {
+      "hour": 17,
+      "solar_kw": 20.706,
+      "load_kw": 57.803
+    },
+    {
+      "hour": 18,
+      "solar_kw": 0.0,
+      "load_kw": 56.25
+    },
+    {
+      "hour": 19,
+      "solar_kw": 0.0,
+      "load_kw": 54.441
+    },
+    {
+      "hour": 20,
+      "solar_kw": 0.0,
+      "load_kw": 52.5
+    },
+    {
+      "hour": 21,
+      "solar_kw": 0.0,
+      "load_kw": 50.559
+    },
+    {
+      "hour": 22,
+      "solar_kw": 0.0,
+      "load_kw": 48.75
+    },
+    {
+      "hour": 23,
+      "solar_kw": 0.0,
+      "load_kw": 47.197
+    }
+  ],
+  "meters": null
+}
