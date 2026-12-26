@@ -126,6 +126,17 @@ tbody tr + tr > * { border-top: 1px solid var(--line); }
 .panel svg text { fill: var(--muted); font-size: 12px; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
 .legend i { display: inline-block; width: 14px; height: 4px; margin-right: 6px; border-radius: 2px; vertical-align: 3px; }
+.split-bar { display: flex; gap: 2px; height: 34px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.split-bar i { flex: 0 1 0; }
+.split-values { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.split-values strong { display: block; font-size: 24px; }
+.split-values span { color: var(--muted); font-size: 14px; }
+.split-values i { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 2px; }
+.hours { overflow-x: auto; }
+.hours svg { min-width: 760px; }
+.hours h3 { margin: 18px 0 6px; font-size: 14px; }
+.hour { fill: transparent; }
+.hour:hover { fill: rgb(17 24 39 / 7%); }
 
 @media (max-width: 980px) {
   .columns, .charts { grid-template-columns: minmax(0, 1fr); }
@@ -136,4 +147,5 @@ tbody tr + tr > * { border-top: 1px solid var(--line); }
   .menu { grid-template-columns: 1fr 1fr; }
   .language { margin: 12px 0 20px; }
   .cards { grid-template-columns: minmax(0, 1fr); }
+  .split-values { grid-template-columns: 1fr 1fr; }
 }

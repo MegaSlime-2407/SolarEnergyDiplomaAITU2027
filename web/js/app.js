@@ -158,6 +158,8 @@ function render(payload) {
 
 function draw() {
   renderBalance();
+  renderSolarBar();
+  renderHours();
   renderPlan();
   renderDecision();
   renderError();
@@ -217,6 +219,60 @@ function renderBalance() {
   byId("balance-cards").innerHTML = [...cards(tr("основной расчёт", "main calculation"), main), ...cards(tr("простое правило", "simple rule"), rule)]
     .map(([title, value, note]) => `<article class="card"><span>${title}</span><strong>${value}</strong><span>${note}</span></article>`)
     .join("");
+}
+
+// Solar energy of the main calculation: straight to the load, to the battery, not used.
+function renderSolarBar() {
+  const { solar_kwh: total, solar_used_kwh: used, solar_utilization: share, unused_surplus_kwh: surplus } = current.main.indicators;
+  const battery = current.main.hours.reduce((sum, row) => sum + row.charge_kw, 0);
+  const energy = (value) => `${number(value)} ${tr("кВт·ч", "kWh")}`;
+  const parts = [
+    { name: tr("Сразу на предприятие", "Straight to the facility"), color: COLORS.green, value: Math.max(0, used - battery) },
+    { name: tr("В батарею", "To the battery"), color: COLORS.orange, value: battery },
+    { name: tr("Излишек", "Surplus"), color: COLORS.gray, value: surplus },
+  ].map((part) => ({ ...part, text: energy(part.value) }));
+
+  const title = tr("Куда уходит солнечная энергия", "Where the solar energy goes");
+  const label = `${title}. ${parts.map((part) => `${part.name}: ${part.text}`).join(", ")}`;
+  byId("solar-bar").innerHTML = `
+    <h2>${title}</h2>
+    ${splitBar(parts, total, label)}
+    <div class="split-values">
+      <p><strong>${share === null ? "—" : `${number(share * 100)}%`}</strong><span>${share === null ? tr("Солнца нет", "No solar") : tr("Солнца используется", "Of solar is used")}</span></p>
+      ${parts.map((part) => `<p><strong>${part.text}</strong><span><i style="background:${part.color}"></i>${part.name}</span></p>`).join("")}
+    </div>`;
+}
+
+function renderHours() {
+  const rows = current.main.hours;
+  const limits = current.limits;
+  const hours = rows.map((row) => row.label);
+  const values = (key) => rows.map((row) => row[key]);
+  const charge = (plan) => plan.hours.map((row) => row.soc_end * 100);
+  const kw = tr("кВт", "kW");
+
+  byId("hours-chart").innerHTML = `<h2>${tr("Сутки по часам, основной расчёт", "The day by hour, main calculation")}</h2>${[
+    hourChart(tr("Солнце и нагрузка, кВт", "Solar and load, kW"), [
+      { name: tr("Солнце", "Solar"), color: COLORS.green, values: values("solar_kw"), area: true },
+      { name: tr("Нагрузка", "Load"), color: COLORS.blue, values: values("load_kw") },
+    ], { max: niceMax(Math.max(...values("solar_kw"), ...values("load_kw"))), unit: kw, hours }),
+    hourChart(tr("Работа батареи, кВт", "Battery power, kW"), [
+      { name: tr("Заряд", "Charge"), color: COLORS.orange, values: values("charge_kw") },
+      { name: tr("Разряд", "Discharge"), color: COLORS.blue, values: values("discharge_kw").map((value) => (value ? -value : 0)) },
+    ], { min: -limits.power_kw, max: limits.power_kw, unit: kw, hours, bars: true }),
+    hourChart(tr("Уровень заряда на конец часа, %", "Charge level at the end of the hour, %"), [
+      { name: tr("Простое правило", "Simple rule"), color: COLORS.gray, values: charge(current.simple_rule) },
+      { name: tr("Основной расчёт", "Main calculation"), color: COLORS.dark, values: charge(current.main) },
+    ], {
+      max: 100,
+      unit: "%",
+      hours,
+      marks: [
+        { name: tr("максимум", "maximum"), value: limits.soc_max * 100, below: true },
+        { name: tr("минимум", "minimum"), value: limits.soc_min * 100, below: limits.soc_min > 0.15 },
+      ],
+    }),
+  ].join("")}`;
 }
 
 function batteryText(value) {
