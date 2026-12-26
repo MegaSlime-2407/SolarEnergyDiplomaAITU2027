@@ -56,7 +56,7 @@ function readLimits() {
 
 function fillLimits(limits) {
   LIMIT_FIELDS.forEach(({ name, percent }) => {
-    limitInput(name).value = percent ? round(limits[name] * 100) : limits[name];
+    if (typeof limits[name] === "number") limitInput(name).value = percent ? round(limits[name] * 100) : limits[name];
   });
   readLimits();
 }

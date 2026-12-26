@@ -46,6 +46,7 @@ function post(path, data) {
 
 const api = {
   scenarios: () => request("/scenarios"),
+  scenario: (name) => request(`/scenarios/${encodeURIComponent(name)}`),
   runScenario: (name) => request(`/scenarios/${encodeURIComponent(name)}/run`, { method: "POST" }),
   runFacility: (facility) => post("/runs", facility),
   runCsv: (data) => post("/runs/csv", data),

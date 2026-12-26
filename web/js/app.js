@@ -3,27 +3,44 @@
 let current = null;
 let arm = "main";
 let scenarios = null;
+let source = null;
+let sourceRequest = 0;
+let busy = false;
 let checkMessage = null;
 let decisionError = null;
 
 const byId = (id) => document.getElementById(id);
 
 // Takes a function that returns the text, so the message can be drawn again in the other language.
-function showCheck(describe, failed = false) {
+function showCheck(describe = () => "", failed = false) {
   checkMessage = { describe, failed };
   drawCheck();
 }
 
 function drawCheck() {
+  const items = source?.data ? checkFacility(source.data, source.panelPower) : [];
+  const signs = { ok: "✓ ", fail: "✗ ", none: "" };
+  byId("check-list").innerHTML = items
+    .map(({ title, state, text }) => `<li><span>${title}</span><b class="${state}">${signs[state]}${escapeHtml(text)}</b></li>`)
+    .join("");
+  renderLimitCompare();
   const box = byId("file-check");
   box.textContent = checkMessage.describe();
   box.classList.toggle("error-text", checkMessage.failed);
+  byId("calculate").disabled = busy || !items.length || items.some((item) => item.state === "fail");
+}
+
+function setBusy(value) {
+  busy = value;
+  document.body.classList.toggle("busy", busy);
+  document.querySelectorAll("[data-action], #source-list input").forEach((control) => { control.disabled = busy; });
+  document.querySelectorAll("[data-needs-run]").forEach((button) => { button.disabled = busy || !current; });
+  drawCheck();
 }
 
 // Runs one request: blocks the buttons, then draws the result or shows the error.
 async function run(action, onError = (describe) => showCheck(describe, true)) {
-  document.body.classList.add("busy");
-  updateButtons(true);
+  setBusy(true);
   try {
     render(await action());
     return true;
@@ -32,49 +49,114 @@ async function run(action, onError = (describe) => showCheck(describe, true)) {
     onError(error instanceof ApiError ? error.describe : () => tr("Не удалось показать результат.", "Could not show the result."));
     return false;
   } finally {
-    document.body.classList.remove("busy");
-    updateButtons(false);
+    setBusy(false);
   }
-}
-
-function updateButtons(busy) {
-  document.querySelectorAll("[data-action]").forEach((button) => { button.disabled = busy; });
-  document.querySelectorAll("[data-needs-run]").forEach((button) => { button.disabled = busy || !current; });
 }
 
 async function loadScenarios() {
   try {
     scenarios = await api.scenarios();
-    return true;
+    drawSources();
+    if (!source && scenarios.length) await selectScenario(scenarios[0].name);
   } catch (error) {
     scenarios = null;
+    drawSources();
     showCheck(error.describe, true);
-    return false;
-  } finally {
-    drawScenarios();
   }
 }
 
-function drawScenarios() {
-  const select = byId("scenario-name");
-  const selected = select.value;
-  const rows = scenarios ?? [{ name: "", title: tr("Сервер недоступен", "Server unavailable") }];
-  select.innerHTML = rows.map((row) => `<option value="${escapeHtml(row.name)}">${escapeHtml(translate(TITLES, row.title))}</option>`).join("");
-  if (rows.some((row) => row.name === selected)) select.value = selected;
+function drawSources() {
+  const card = (value, title, note, checked) => `
+    <label class="source">
+      <input type="radio" name="source" value="${escapeHtml(value)}" ${checked ? "checked" : ""} ${busy ? "disabled" : ""}>
+      <span><strong>${escapeHtml(title)}</strong><span>${escapeHtml(note)}</span></span>
+    </label>`;
+  const rows = (scenarios ?? []).map((row) => card(
+    row.name,
+    translate(TITLES, row.title),
+    SCENARIO_NOTES[row.name] ? tr(...SCENARIO_NOTES[row.name]) : "",
+    source?.kind === "scenario" && source.name === row.name,
+  ));
+  if (!scenarios) {
+    rows.push(`<p class="source-empty">${tr("Сценарии не загружены.", "Scenarios are not loaded.")} <button type="button" id="retry">${tr("Повторить", "Try again")}</button></p>`);
+  }
+  if (source?.kind === "file") rows.push(card("file", source.fileName, tr("Файл с компьютера", "File from the computer"), true));
+  byId("source-list").innerHTML = rows.join("");
+  byId("panel-power-block").hidden = !source?.askPanelPower;
+}
+
+async function selectScenario(name) {
+  const request = ++sourceRequest;
+  source = { kind: "scenario", name, data: null };
+  showCheck();
+  drawSources();
+  try {
+    const detail = await api.scenario(name);
+    if (request !== sourceRequest) return;
+    source.data = scenarioData(detail);
+    source.panelPower = source.data.panelPower;
+    fillLimits(detail.limits);
+    showCheck();
+  } catch (error) {
+    if (request !== sourceRequest) return;
+    source = null;
+    drawSources();
+    showCheck(error.describe, true);
+  }
+}
+
+async function selectFile(file) {
+  const request = ++sourceRequest;
+  source = { kind: "file", fileName: file.name, data: null };
+  showCheck();
+  drawSources();
+  try {
+    const data = await readFacilityFile(file);
+    if (request !== sourceRequest) return;
+    source.data = data;
+    source.panelPower = data.panelPower;
+    source.askPanelPower = !(data.panelPower > 0);
+    byId("panel-power").value = "";
+    if (data.facility?.limits) fillLimits(data.facility.limits);
+    showCheck();
+  } catch (error) {
+    if (request !== sourceRequest) return;
+    if (!(error instanceof FileError)) console.error(error);
+    showCheck(error instanceof FileError ? error.describe : () => tr("Не удалось прочитать файл.", "Could not read the file."), true);
+  }
+  drawSources();
+}
+
+const sameLimits = (one, two) => LIMIT_FIELDS.every(({ name }) => one[name] === two[name]);
+
+// The same source with new limits updates the stored run, so the page can compare old and new limits.
+async function calculate(limits) {
+  const repeated = source.runId && source.runId === current?.id;
+  if (repeated && sameLimits(limits, current.limits)) return current;
+  if (repeated) {
+    const id = source.runId;
+    source.runId = null;
+    const updated = await api.applyLimits(id, limits);
+    source.runId = id;
+    return updated;
+  }
+  let result = source.kind === "scenario" ? await api.runScenario(source.name) : await runFile(source, limits);
+  if (!sameLimits(limits, result.limits)) result = await api.applyLimits(result.id, limits);
+  source.runId = result.id;
+  return result;
 }
 
 function render(payload) {
   current = payload;
   decisionError = null;
   fillLimits(payload.limits);
-  showCheck(passedText);
+  showCheck();
   draw();
   document.querySelectorAll(".empty").forEach((block) => { block.hidden = true; });
   document.querySelectorAll(".result").forEach((block) => { block.hidden = false; });
 }
 
 function draw() {
-  renderLimitCompare();
   renderBalance();
   renderPlan();
   renderDecision();
@@ -85,16 +167,8 @@ function sourceText() {
   return `${translate(TITLES, current.facility_name)} · ${translate(LABELS, current.labelled)}`;
 }
 
-function passedText() {
-  const power = number(current.panel_power_kw);
-  return tr(
-    `Проверка пройдена. ${sourceText()}. Мощность панелей ${power} кВт, план на ${current.horizon_hours} часа.`,
-    `Check passed. ${sourceText()}. Panel power ${power} kW, plan for ${current.horizon_hours} hours.`,
-  );
-}
-
 function renderLimitCompare() {
-  if (!current.previous_limits) {
+  if (!current?.previous_limits || source?.runId !== current.id) {
     byId("limit-compare").textContent = "";
     return;
   }
@@ -229,53 +303,39 @@ function renderError() {
     </tr>`).join("");
 }
 
-byId("run-scenario").addEventListener("click", async () => {
-  if (!byId("scenario-name").value) {
-    if (await loadScenarios()) showCheck(() => tr("Связь с сервером восстановлена. Выберите сценарий.", "The server is available again. Choose a scenario."));
-    return;
-  }
-  const name = byId("scenario-name").value;
-  if (await run(() => api.runScenario(name))) openScreen("balance");
+byId("source-list").addEventListener("change", (event) => {
+  if (event.target.value !== "file") selectScenario(event.target.value);
+});
+
+byId("source-list").addEventListener("click", (event) => {
+  if (event.target.id === "retry") loadScenarios();
+});
+
+byId("choose-file").addEventListener("click", () => byId("facility-file").click());
+
+byId("facility-file").addEventListener("change", (event) => {
+  const [file] = event.target.files;
+  event.target.value = "";
+  if (file) selectFile(file);
+});
+
+byId("panel-power").addEventListener("input", (event) => {
+  source.panelPower = event.target.valueAsNumber;
+  source.runId = null;
+  drawCheck();
 });
 
 byId("limits-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const limits = readLimits();
-  if (!limits) return;
-
-  const text = byId("facility").value.trim();
-  if (!text) {
-    showCheck(() => tr("Вставьте данные предприятия или запустите тестовый сценарий.", "Paste the facility data or run a test scenario."), true);
-    return;
-  }
-
-  let action;
-  if (text.startsWith("{")) {
-    let facility;
-    try {
-      facility = JSON.parse(text);
-    } catch (error) {
-      showCheck(() => tr("Это неправильный JSON. Проверьте скобки, кавычки и запятые.", "This JSON is not valid. Check brackets, quotes and commas."), true);
-      return;
-    }
-    action = () => api.runFacility({ ...facility, limits });
-  } else {
-    const panelPower = byId("panel-power").valueAsNumber;
-    if (!(panelPower > 0)) {
-      showCheck(() => tr("Для CSV укажите мощность панелей больше нуля.", "For CSV, enter a panel power above zero."), true);
-      return;
-    }
-    action = () => api.runCsv({ panel_power_kw: panelPower, csv_text: text, limits });
-  }
-  if (await run(action)) openScreen("balance");
+  if (!limits || byId("calculate").disabled) return;
+  if (await run(() => calculate(limits))) openScreen("balance");
 });
 
-byId("apply-limits").addEventListener("click", () => {
-  const limits = readLimits();
-  if (limits) run(() => api.applyLimits(current.id, limits));
+LIMIT_FIELDS.forEach(({ name }) => {
+  limitInput(name).addEventListener("change", readLimits);
+  limitInput(name).addEventListener("input", drawCheck);
 });
-
-LIMIT_FIELDS.forEach(({ name }) => limitInput(name).addEventListener("change", readLimits));
 
 document.querySelectorAll("[data-arm]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -295,12 +355,12 @@ document.querySelectorAll("[data-decision]").forEach((button) => {
 });
 
 document.addEventListener("languagechange", () => {
-  drawScenarios();
+  drawSources();
   drawCheck();
   if (byId("limits-error").textContent) readLimits();
   if (current) draw();
 });
 
-showCheck(() => tr("Данные ещё не загружены.", "No data loaded yet."));
-updateButtons(false);
+showCheck();
+setBusy(false);
 loadScenarios();
