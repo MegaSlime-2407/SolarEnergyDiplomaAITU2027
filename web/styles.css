@@ -48,15 +48,11 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) clamp(324px, 30%, 460px); gap: 22px; align-items: start; }
 .stack { display: grid; gap: 20px; }
 .charts { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
-.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .row > p { flex: 1 1 220px; }
 
-.panel, .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 .panel { min-width: 0; padding: 20px 22px; }
-.card { padding: 16px 18px; }
-.card span { display: block; color: var(--muted); font-size: 14px; }
-.card strong { display: block; margin: 2px 0; font-size: 22px; }
 .hint { color: var(--muted); font-size: 13px; }
 .error-text { color: var(--red); }
 .warning { padding: 13px 18px; border: 1px solid var(--red); border-radius: 12px; background: var(--red-soft); }
@@ -120,6 +116,10 @@ th:first-child, .text { text-align: left; }
 td.text { white-space: normal; }
 thead th { background: #eef1f8; color: var(--muted); font-size: 13px; }
 tbody tr + tr > * { border-top: 1px solid var(--line); }
+.summary table { margin-top: 12px; }
+.summary th { white-space: normal; }
+.summary td { font-weight: 600; }
+.summary tbody th { color: var(--muted); font-weight: 400; }
 .charge { color: var(--orange); }
 .discharge { color: var(--blue); }
 .panel svg { display: block; width: 100%; }
@@ -129,6 +129,7 @@ tbody tr + tr > * { border-top: 1px solid var(--line); }
 .split-bar { display: flex; gap: 2px; height: 34px; border-radius: 6px; background: var(--line); overflow: hidden; }
 .split-bar i { flex: 0 1 0; }
 .split-values { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+#error-summary .split-values { margin-top: 0; }
 .split-values strong { display: block; font-size: 24px; }
 .split-values span { color: var(--muted); font-size: 14px; }
 .split-values i { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 2px; }
@@ -146,6 +147,5 @@ tbody tr + tr > * { border-top: 1px solid var(--line); }
   .app { display: block; padding: 16px; }
   .menu { grid-template-columns: 1fr 1fr; }
   .language { margin: 12px 0 20px; }
-  .cards { grid-template-columns: minmax(0, 1fr); }
   .split-values { grid-template-columns: 1fr 1fr; }
 }

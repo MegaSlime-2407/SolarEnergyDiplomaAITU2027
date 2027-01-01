@@ -2,6 +2,7 @@
 
 let current = null;
 let arm = "main";
+let quantity = "solar";
 let scenarios = null;
 let source = null;
 let sourceRequest = 0;
@@ -159,6 +160,7 @@ function render(payload) {
 function draw() {
   renderBalance();
   renderSolarBar();
+  renderSummary();
   renderHours();
   renderPlan();
   renderDecision();
@@ -183,7 +185,6 @@ function renderBalance() {
   const main = current.main.indicators;
   const rule = current.simple_rule.indicators;
   const limit = fixed(current.limits.daily_cycle_limit);
-  const percent = (value) => (value === null ? tr("солнца нет", "no solar") : `${number(value * 100)}% ${tr("солнца", "of solar")}`);
 
   byId("balance-source").textContent = sourceText();
   byId("cycle-warning").hidden = !current.simple_rule.cycle_limit_exceeded;
@@ -210,15 +211,6 @@ function renderBalance() {
     pair(["equivalent_cycles"]),
     tr("цикла", "cycles"),
   );
-
-  const cards = (name, data) => [
-    [`${tr("Солнце использовано", "Solar used")}, ${name}`, `${number(data.solar_used_kwh)} ${kwh}`, percent(data.solar_utilization)],
-    [`${tr("Из сети", "From grid")}, ${name}`, `${number(data.grid_kwh)} ${kwh}`, `${tr("пик", "peak")} ${number(data.grid_peak_kw)} ${tr("кВт", "kW")}`],
-    [`${tr("Циклы батареи", "Battery cycles")}, ${name}`, fixed(data.equivalent_cycles), `${data.cycle_limit_held ? tr("в пределах лимита", "within the limit of") : tr("выше лимита", "above the limit of")} ${limit}`],
-  ];
-  byId("balance-cards").innerHTML = [...cards(tr("основной расчёт", "main calculation"), main), ...cards(tr("простое правило", "simple rule"), rule)]
-    .map(([title, value, note]) => `<article class="card"><span>${title}</span><strong>${value}</strong><span>${note}</span></article>`)
-    .join("");
 }
 
 // Solar energy of the main calculation: straight to the load, to the battery, not used.
@@ -241,6 +233,46 @@ function renderSolarBar() {
       <p><strong>${share === null ? "—" : `${number(share * 100)}%`}</strong><span>${share === null ? tr("Солнца нет", "No solar") : tr("Солнца используется", "Of solar is used")}</span></p>
       ${parts.map((part) => `<p><strong>${part.text}</strong><span><i style="background:${part.color}"></i>${part.name}</span></p>`).join("")}
     </div>`;
+}
+
+// Totals of the day for both calculations.
+function renderSummary() {
+  const plans = [current.main, current.simple_rule];
+  const limits = current.limits;
+  const total = (key) => current.main.hours.reduce((sum, row) => sum + row[key], 0);
+  const endCharge = (plan) => plan.hours.at(-1).soc_end;
+  const kw = tr("кВт", "kW");
+  const kwh = tr("кВт·ч", "kWh");
+
+  const rows = [
+    [`${tr("Солнце использовано", "Solar used")}, ${kwh}`, ({ indicators }) => number(indicators.solar_used_kwh)],
+    [tr("Доля солнца", "Share of solar"), ({ indicators }) => (indicators.solar_utilization === null ? "—" : `${number(indicators.solar_utilization * 100)}%`)],
+    [`${tr("Из сети", "From grid")}, ${kwh}`, ({ indicators }) => number(indicators.grid_kwh)],
+    [`${tr("Пик из сети", "Grid peak")}, ${kw}`, ({ indicators }) => number(indicators.grid_peak_kw)],
+    [`${tr("Излишек", "Surplus")}, ${kwh}`, ({ indicators }) => number(indicators.unused_surplus_kwh)],
+    [tr(`Циклы батареи, лимит ${fixed(limits.daily_cycle_limit)}`, `Battery cycles, limit ${fixed(limits.daily_cycle_limit)}`),
+      ({ indicators }) => (indicators.cycle_limit_held ? fixed(indicators.equivalent_cycles) : `<b class="error-text">${fixed(indicators.equivalent_cycles)}</b>`)],
+    [tr(`Заряд в конце дня, в начале ${number(limits.soc_start * 100)}%`, `Charge at the end of the day, ${number(limits.soc_start * 100)}% at the start`),
+      (plan) => `${number(endCharge(plan) * 100)}%`],
+  ];
+
+  const moreGrid = current.main.indicators.grid_kwh - current.simple_rule.indicators.grid_kwh;
+  const moreCharge = (endCharge(current.main) - endCharge(current.simple_rule)) * limits.capacity_kwh;
+  const note = moreGrid > 0.05 && moreCharge > 0.05
+    ? tr(
+      `Основной расчёт берёт из сети на ${number(moreGrid)} ${kwh} больше, но к концу дня в батарее остаётся на ${number(moreCharge)} ${kwh} больше.`,
+      `The main calculation takes ${number(moreGrid)} ${kwh} more from the grid, but the battery holds ${number(moreCharge)} ${kwh} more at the end of the day.`,
+    )
+    : "";
+
+  byId("day-summary").innerHTML = `
+    <h2>${tr("Итоги дня", "Daily summary")}</h2>
+    <p class="hint">${tr("Прогноз на день", "Forecast for the day")}: ${tr("солнце", "solar")} ${number(total("solar_kw"))} ${kwh}, ${tr("нагрузка", "load")} ${number(total("load_kw"))} ${kwh}.</p>
+    <table>
+      <thead><tr><th></th><th>${tr("Основной расчёт", "Main calculation")}</th><th>${tr("Простое правило", "Simple rule")}</th></tr></thead>
+      <tbody>${rows.map(([name, value]) => `<tr><th scope="row">${name}</th>${plans.map((plan) => `<td>${value(plan)}</td>`).join("")}</tr>`).join("")}</tbody>
+    </table>
+    ${note && `<p class="hint">${note}</p>`}`;
 }
 
 function renderHours() {
@@ -282,6 +314,8 @@ function batteryText(value) {
     : `<b class="discharge">${tr("Разряд", "Discharge")} −${fixed(-value, 1)}</b>`;
 }
 
+const powerText = (value) => (value < 0.05 ? "—" : number(value));
+
 function renderPlan() {
   const rows = current[arm].hours;
   const values = (key) => rows.map((row) => row[key]);
@@ -303,14 +337,21 @@ function renderPlan() {
       <td>${number(row.load_kw)}</td>
       <td>${batteryText(row.battery_kw)}</td>
       <td>${number(row.soc_end * 100, 0)}%</td>
-      <td>${number(row.grid_kw)}</td>
+      <td>${powerText(row.grid_kw)}</td>
+      <td>${powerText(row.unused_surplus_kw)}</td>
       <td class="text">${escapeHtml(reasonText(row.reason))}</td>
     </tr>`).join("");
 }
 
 function renderDecision() {
   const note = byId("decision-note");
-  note.classList.toggle("error-text", Boolean(decisionError));
+  const isMain = arm === "main";
+  document.querySelectorAll("[data-decision]").forEach((button) => { button.hidden = !isMain; });
+  note.classList.toggle("error-text", isMain && Boolean(decisionError));
+  if (!isMain) {
+    note.textContent = tr("Простое правило показано для сравнения. Принять или отклонить можно основной расчёт.", "The simple rule is shown for comparison. You can accept or reject the main calculation.");
+    return;
+  }
   if (decisionError) {
     note.textContent = decisionError();
     return;
@@ -323,39 +364,54 @@ function renderDecision() {
   note.textContent = `${decision} ${tr("Команды на оборудование не отправляются.", "No commands are sent to equipment.")}`;
 }
 
+// Forecast, meter and error of one quantity: solar or load.
 function renderError() {
   const forecast = current.forecast;
-  const present = forecast.meters === "present";
-  const error = (value) => (value === null || value === undefined ? tr("нет данных", "no data") : `${fixed(value)} ${tr("кВт", "kW")}`);
+  const column = (prefix) => forecast.hours.map((row) => row[`${prefix}${quantity}_kw`]);
+  const known = (list) => list.every((value) => typeof value === "number");
+  const sum = (list) => list.reduce((total, value) => total + value, 0);
+  const values = column("");
+  const yesterday = column("persistence_");
+  const meter = column("meter_");
+  const measured = known(meter);
+  const isSolar = quantity === "solar";
+  const color = isSolar ? COLORS.green : COLORS.blue;
+  const kw = tr("кВт", "kW");
+  const kwh = tr("кВт·ч", "kWh");
 
-  byId("error-absent").hidden = present;
-  byId("error-summary").hidden = !present;
-  byId("forecast-chart").hidden = !present;
-  if (present) {
-    const yesterday = tr("как вчера", "same as yesterday");
-    byId("error-summary").innerHTML = [
-      [tr("Солнце, средняя ошибка", "Solar, mean error"), error(forecast.mae_main_solar), `${yesterday}: ${error(forecast.mae_persistence_solar)}`],
-      [tr("Нагрузка, средняя ошибка", "Load, mean error"), error(forecast.mae_main_load), `${yesterday}: ${error(forecast.mae_persistence_load)}`],
-      [tr("Способ прогноза", "Forecast method"), escapeHtml(methodText(forecast.main_method)), ""],
-    ].map(([title, value, note]) => `<article class="card"><span>${title}</span><strong>${value}</strong><span>${note}</span></article>`).join("");
-
-    const series = [{ name: tr("Прогноз", "Forecast"), color: COLORS.green, values: forecast.hours.map((row) => row.solar_kw) }];
-    if (forecast.hours.every((row) => typeof row.persistence_solar_kw === "number")) {
-      series.push({ name: tr("Как вчера", "Same as yesterday"), color: COLORS.orange, values: forecast.hours.map((row) => row.persistence_solar_kw) });
-    }
-    series.push({ name: tr("Счётчик", "Meter"), color: COLORS.dark, values: forecast.hours.map((row) => row.meter_solar_kw) });
-    byId("forecast-chart").innerHTML = lineChart(tr("Солнце: прогноз и счётчик, кВт", "Solar: forecast and meter, kW"), series, niceMax(Math.max(...series.flatMap((item) => item.values))));
+  byId("error-absent").hidden = measured;
+  byId("error-summary").hidden = !measured;
+  if (measured) {
+    const error = forecast[`mae_main_${quantity}`];
+    const mean = sum(meter) / meter.length;
+    byId("error-summary").innerHTML = `<div class="split-values">${[
+      [`${fixed(error)} ${kw}`, tr("Средняя ошибка", "Mean absolute error")],
+      [mean > 0 ? `${number((error / mean) * 100)}%` : "—", tr("От среднего значения", "Of the mean value")],
+      [`${number(sum(values))} ${kwh}`, `<i style="background:${color}"></i>${tr("Прогноз за сутки", "Forecast for the day")}`],
+      [`${number(sum(meter))} ${kwh}`, `<i style="background:${COLORS.dark}"></i>${tr("Счётчик за сутки", "Meter for the day")}`],
+    ].map(([value, name]) => `<p><strong>${value}</strong><span>${name}</span></p>`).join("")}</div>`;
   }
 
-  const cell = (value) => (value === null || value === undefined ? "—" : number(value));
-  byId("error-body").innerHTML = forecast.hours.map((row) => `
+  const series = [{ name: tr("Прогноз", "Forecast"), color, values }];
+  if (known(yesterday)) series.push({ name: tr("Как вчера", "Same as yesterday"), color: COLORS.orange, values: yesterday });
+  if (measured) series.push({ name: tr("Счётчик", "Meter"), color: COLORS.dark, values: meter });
+  const title = `${isSolar ? tr("Солнце", "Solar") : tr("Нагрузка", "Load")}: ${measured ? tr("прогноз и счётчик", "forecast and meter") : tr("прогноз", "forecast")}, ${kw}`;
+  byId("forecast-chart").innerHTML = lineChart(title, series, niceMax(Math.max(...series.flatMap((item) => item.values))));
+
+  const yesterdayError = forecast[`mae_persistence_${quantity}`];
+  byId("forecast-method").textContent = [
+    `${tr("Способ прогноза", "Forecast method")}: ${methodText(forecast.main_method)}.`,
+    typeof yesterdayError === "number" ? `${tr("Средняя ошибка прогноза «как вчера»", "Mean absolute error of the same-as-yesterday forecast")}: ${fixed(yesterdayError)} ${kw}.` : "",
+  ].join(" ").trim();
+
+  const cell = (value) => (typeof value === "number" ? number(value) : "—");
+  byId("error-body").innerHTML = forecast.hours.map((row, index) => `
     <tr>
       <th scope="row">${row.label}</th>
-      <td>${cell(row.solar_kw)}</td>
-      <td>${cell(row.persistence_solar_kw)}</td>
-      <td>${cell(row.meter_solar_kw)}</td>
-      <td>${cell(row.load_kw)}</td>
-      <td>${cell(row.meter_load_kw)}</td>
+      <td>${cell(values[index])}</td>
+      <td>${cell(yesterday[index])}</td>
+      <td>${cell(meter[index])}</td>
+      <td>${measured ? cell(Math.abs(values[index] - meter[index])) : "—"}</td>
     </tr>`).join("");
 }
 
@@ -399,7 +455,19 @@ document.querySelectorAll("[data-arm]").forEach((button) => {
     document.querySelectorAll("[data-arm]").forEach((other) => {
       other.setAttribute("aria-pressed", String(other === button));
     });
-    if (current) renderPlan();
+    if (!current) return;
+    renderPlan();
+    renderDecision();
+  });
+});
+
+document.querySelectorAll("[data-quantity]").forEach((button) => {
+  button.addEventListener("click", () => {
+    quantity = button.dataset.quantity;
+    document.querySelectorAll("[data-quantity]").forEach((other) => {
+      other.setAttribute("aria-pressed", String(other === button));
+    });
+    if (current) renderError();
   });
 });
 

@@ -83,12 +83,12 @@
           <p id="balance-source" class="hint"></p>
           <p id="cycle-warning" class="warning" hidden><strong data-en="The simple rule exceeded the cycle limit:">Простое правило превысило лимит циклов:</strong> <span id="cycle-warning-text"></span></p>
           <div id="solar-bar" class="panel"></div>
+          <div id="day-summary" class="panel summary"></div>
           <div id="hours-chart" class="panel hours"></div>
           <div class="charts">
             <div id="energy-chart" class="panel"></div>
             <div id="cycles-chart" class="panel"></div>
           </div>
-          <div id="balance-cards" class="cards"></div>
           <p id="comparison-note" class="hint"></p>
         </div>
       </section>
@@ -110,7 +110,7 @@
           </div>
           <div class="table">
             <table>
-              <thead><tr><th data-en="Hour">Час</th><th data-en="Solar, kW">Солнце, кВт</th><th data-en="Load, kW">Нагрузка, кВт</th><th data-en="Battery, kW">Батарея, кВт</th><th data-en="Charge">Заряд</th><th data-en="From grid, kW">Из сети, кВт</th><th class="text" data-en="Reason">Причина</th></tr></thead>
+              <thead><tr><th data-en="Hour">Час</th><th data-en="Solar, kW">Солнце, кВт</th><th data-en="Load, kW">Нагрузка, кВт</th><th data-en="Battery, kW">Батарея, кВт</th><th data-en="Charge">Заряд</th><th data-en="From grid, kW">Из сети, кВт</th><th data-en="Surplus, kW">Излишек, кВт</th><th class="text" data-en="Reason">Причина</th></tr></thead>
               <tbody id="plan-body"></tbody>
             </table>
           </div>
@@ -120,15 +120,22 @@
       </section>
 
       <section id="screen-error" hidden>
-        <header><h1 data-en="Forecast error">Ошибка прогноза</h1></header>
+        <header>
+          <h1 data-en="Forecast error">Ошибка прогноза</h1>
+          <div class="switch" role="group" aria-label="Величина" data-label-en="Quantity">
+            <button type="button" data-quantity="solar" aria-pressed="true" data-en="Solar">Солнце</button>
+            <button type="button" data-quantity="load" aria-pressed="false" data-en="Load">Нагрузка</button>
+          </div>
+        </header>
         <p class="panel empty"><span data-en="No forecast yet.">Прогноза пока нет.</span> <a href="#data" data-en="Choose a scenario or a file and press “Calculate the plan”">Выберите сценарий или файл и нажмите «Рассчитать план»</a>.</p>
         <div class="result stack" hidden>
           <p id="error-absent" class="panel"><strong data-en="No meter readings.">Нет показаний счётчика.</strong> <span data-en="The forecast error cannot be calculated. This does not mean it is zero.">Ошибку прогноза посчитать нельзя. Это не значит, что она равна нулю.</span></p>
-          <div id="error-summary" class="cards"></div>
+          <div id="error-summary" class="panel"></div>
           <div id="forecast-chart" class="panel"></div>
+          <p id="forecast-method" class="hint"></p>
           <div class="table">
             <table>
-              <thead><tr><th data-en="Hour">Час</th><th data-en="Solar, forecast">Солнце, прогноз</th><th data-en="Solar, same as yesterday">Солнце, как вчера</th><th data-en="Solar, meter">Солнце, счётчик</th><th data-en="Load, forecast">Нагрузка, прогноз</th><th data-en="Load, meter">Нагрузка, счётчик</th></tr></thead>
+              <thead><tr><th data-en="Hour">Час</th><th data-en="Forecast, kW">Прогноз, кВт</th><th data-en="Same as yesterday, kW">Как вчера, кВт</th><th data-en="Meter, kW">Счётчик, кВт</th><th data-en="Error, kW">Ошибка, кВт</th></tr></thead>
               <tbody id="error-body"></tbody>
             </table>
           </div>
